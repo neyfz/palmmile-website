@@ -113,7 +113,7 @@
     var hero = $(".hero");
     if (hero) {
       /* Banner: faehrt beim Laden von 112 % auf 100 % (nur transform, die Deckkraft bleibt 1 fuer einen schnellen ersten Eindruck) */
-      var media = $$(".hero__banner img, .hero__banner video");
+      var media = $$(".hero__banner img, .hero__banner video, .hero__banner canvas");
       gsap.from(media, { scale: 1.12, duration: 2.2, ease: "power2.out" });
       /* Parallax: Banner laeuft beim Scrollen langsamer als der Inhalt */
       gsap.to(media, { yPercent: 18, ease: "none", scrollTrigger: { trigger: hero, start: "top top", end: "bottom top", scrub: true } });
