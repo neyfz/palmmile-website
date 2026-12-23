@@ -4,11 +4,12 @@
 (function () {
   'use strict';
   var BW = 2560, BH = 592;
+  var LEER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAC0lEQVR4nGNgQAYAAA4AAamRc7EAAAAASUVORK5CYII=', GRUND = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGOcFrSGgYGBiQEMABMEAZjzwYtkAAAAAElFTkSuQmCC';
   var PALMEN = [ // Kronenmitte, Groesse, Stamm, Deckung-Kanal (0 gross, 1 klein/verblasst), Phase
-    { x: 1068, y: 388, s: 0.725, stamm: 'stammL', kanal: 1, ph: 1.9 },
-    { x: 1490, y: 388, s: 0.725, stamm: 'stammR', kanal: 1, ph: 4.1 },
-    { x: 674, y: 315, s: 1, stamm: 'stammL', kanal: 0, ph: 0.0 },
-    { x: 1883, y: 312, s: 1, stamm: 'stammR', kanal: 0, ph: 2.9 }
+    { x: 1068, y: 394, s: 0.725, stamm: 'stammL', kanal: 1, ph: 1.9 },
+    { x: 1490, y: 394, s: 0.725, stamm: 'stammR', kanal: 1, ph: 4.1 },
+    { x: 674, y: 323, s: 1, stamm: 'stammL', kanal: 0, ph: 0.0 },
+    { x: 1883, y: 320, s: 1, stamm: 'stammR', kanal: 0, ph: 2.9 }
   ];
   var NQ = 9; // Stuetzstellen quer zum Wedel
 
@@ -18,7 +19,7 @@
   var FS = '#version 300 es\nprecision highp float; in vec2 v; out vec4 o;' +
     'uniform sampler2D atlas; uniform vec4 rahmen; uniform vec2 groesse, kanal;' +
     'void main(){ if(v.x<rahmen.x||v.y<rahmen.y||v.x>rahmen.z||v.y>rahmen.w) discard;' +
-    ' float a=texture(atlas,v/groesse).r; o=vec4(a*kanal.x,a*kanal.y,0,0);}';
+    ' float a=texture(atlas,v/groesse,-0.4).r; o=vec4(a*kanal.x,a*kanal.y,0,0);}';
   var VS2 = '#version 300 es\nin vec2 p; out vec2 uv; void main(){uv=p; gl_Position=vec4(p*2.-1.,0,1);}';
   var FS2 = '#version 300 es\nprecision highp float; in vec2 uv; out vec4 o;' +
     'uniform sampler2D palmen, himmel, schrift; uniform vec4 sicht;' +
@@ -26,9 +27,9 @@
     ' vec2 b=sicht.xy+vec2(uv.x,1.-uv.y)*sicht.zw;' +                  // Bannerpunkt
     ' vec2 t=b/vec2(2560.,592.);' +
     ' vec2 th=vec2(t.x,(b.y+276.)/868.);' +
-    ' vec3 c=texture(himmel,th).rgb; vec3 pf=vec3(34.,17.,52.)/255.;' +
+    ' vec3 c=texture(himmel,vec2(th.x,th.y+90./868.*(1.-smoothstep(250.,520.,b.y)))).rgb; vec3 pf=vec3(34.,17.,52.)/255.;' +
     ' vec2 a=texture(palmen,uv).rg;' +
-    ' float oben=smoothstep(168.,200.,b.y);' +                          // weicher Kronenschnitt wie im Banner
+    ' float oben=1.;' +                          // weicher Kronenschnitt wie im Banner
     ' float klein=smoothstep(.04,.96,a.g)*.40*(1.-smoothstep(560.,592.,b.y)*.6);' +
     ' float gross=clamp((a.r-.5)*1.3+.5,0.,1.);' +
     ' c=mix(c,pf,klein*oben); c=mix(c,pf,gross*oben);' +
@@ -92,14 +93,19 @@
     this.f = 0.46 + 0.26 * z;                   // eigene Frequenz (Hz) je Wedel
     this.ph = palme.ph + nr * 2.39996;
     this.rest = new Float32Array(n * NQ * 2);   // Lage in der Textur
+    this.fest = new Float32Array(n * NQ * 3);   // Ruhelage und Anteil der Bewegung
     var W = teil.width, tx = teil.tex;
     for (i = 0; i < n; i++) {
       var a = ang[Math.min(i, n - 2)]; if (i > 0 && i < n - 1) a = (ang[i - 1] + ang[i]) / 2;
       var nx = -Math.sin(a), ny = Math.cos(a);
       for (j = 0; j < NQ; j++) {
         var q = (j / (NQ - 1) * 2 - 1) * W;
-        this.rest[(i * NQ + j) * 2] = s[i][0] + nx * q - teil.off[0] + tx[0];
-        this.rest[(i * NQ + j) * 2 + 1] = s[i][1] + ny * q - teil.off[1] + tx[1];
+        var rx0 = s[i][0] + nx * q, ry0 = s[i][1] + ny * q, k = teil.k || 1;
+        this.rest[(i * NQ + j) * 2] = (rx0 - teil.off[0]) * k + tx[0];
+        this.rest[(i * NQ + j) * 2 + 1] = (ry0 - teil.off[1]) * k + tx[1];
+        var e = Math.max(0, Math.min(1, (Math.hypot(rx0, ry0) - 36) / 100));
+        this.fest[(i * NQ + j) * 3] = rx0; this.fest[(i * NQ + j) * 3 + 1] = ry0;
+        this.fest[(i * NQ + j) * 3 + 2] = e * e * (3 - 2 * e);
       }
     }
     this.pos = new Float32Array(n * NQ * 2);
@@ -150,10 +156,15 @@
           var fl = flatter * av * (0.35 + u2) * Math.sin(TAU * 2.6 * t - 13 * u2 + ph * 3 + (v > 0 ? 2.1 : 0));
           px += tx * fl + nx * fl * 0.45; py += ty * fl + ny * fl * 0.45;
         }
+        if (art === 'wedel') {
+          var m = (i * NQ + j) * 3, g = this.fest[m + 2];
+          px = this.fest[m] + (px - this.fest[m]) * g; py = this.fest[m + 1] + (py - this.fest[m + 1]) * g;
+        }
         var X, Y;
         if (art === 'stamm') {                   // Stamm biegt sich: unten fest, oben am staerksten
-          var h = Math.max(0, Math.min(1, (280 - py) / 280));
-          X = p.x + px * sc + kx * h * h; Y = p.y + py * sc + ky * h;
+          var h = Math.max(0, Math.min(1, (280 - py) / 220)), r = 1 - Math.max(0, Math.min(1, (py - 60) / 100));
+          X = p.x + px * sc + kx * h * h - (px * (1 - ck) + py * sk) * sc * r;
+          Y = p.y + py * sc + ky * h + (px * sk - py * (1 - ck)) * sc * r;
         } else {                                 // Krone sitzt auf der Stammspitze und neigt sich mit
           X = p.x + (px * ck - py * sk) * sc + kx; Y = p.y + (px * sk + py * ck) * sc + ky;
         }
@@ -176,10 +187,12 @@
       var daten = A[0], teile = {};
       daten.teile.forEach(function (t) { teile[t.name] = t; });
       var p1 = programm(gl, VS, FS), p2 = programm(gl, VS2, FS2);
-      var tAtlas = textur(gl, A[1]), tHimmel = textur(gl, A[2]), tSchrift = textur(gl, A[3]);
+      var tAtlas = textur(gl, A[1]);
+      gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      var tHimmel = textur(gl, A[2]), tSchrift = textur(gl, A[3]);
 
       var baeume = PALMEN.map(function (p, b) {
-        var namen = [p.stamm, 'l0', 'r0', 'l1', 'r1', 'l2', 'r2', 'l3', 'r3', 'l4', 'r4', 'kernL', 'kernR'];
+        var namen = [p.stamm, 'om', 'la', 'ra', 'lb', 'rb', 'lc', 'rc', 'ld', 'rd', 'le', 're', 'kern'];
         return { p: p, glieder: namen.map(function (nm, i) { return new Glied(teile[nm], p, i + b * 13); }) };
       });
 
