@@ -830,6 +830,9 @@ padding:0;border-radius:50%;border:1px solid rgba(243,240,255,.28);background:rg
 .ctable__d{display:block;margin-top:.15rem;font:500 .75rem var(--sans);color:var(--soft);white-space:normal}
 .hero__banner canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}
 @media (max-width:760px){.hero__banner canvas{inset:auto;left:0;right:0;top:calc(1.25rem - 33.99vw);height:auto;object-fit:fill}}
+.foot__banner canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 62%;z-index:1}
+@media (min-width:761px){.foot__banner canvas{object-position:50% 58%}}
+.foot__banner.is-palmen video{display:none}
 html.lenis,
 html.lenis body {
 height: auto;
